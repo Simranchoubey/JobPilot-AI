@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --jp-bg: #050914;
+  --jp-surface: #0a1122;
+  --jp-card: #0f172a;
+  --jp-border: #1e293b;
+  --jp-text: #f8fafc;
+  --jp-muted: #94a3b8;
+  --jp-accent: #2563eb;
+  --jp-accent-hover: #3b82f6;
+}
+
+html,
+body {
+  background-color: var(--jp-bg);
+  color: var(--jp-text);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+::selection {
+  background-color: rgba(37, 99, 235, 0.35);
+  color: #f8fafc;
+}
+
+/* Subtle dark scrollbar for tables and drawers */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #050914;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
