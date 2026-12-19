@@ -42,3 +42,10 @@ jobpilot:
   ai-service:
     url: ${AI_SERVICE_URL:http://localhost:8000}
     token: ${AI_SERVICE_TOKEN:}
+  ingestion:
+    scheduler-enabled: ${JOB_INGESTION_SCHEDULER_ENABLED:true}
+    initial-delay: ${JOB_INGESTION_INITIAL_DELAY:PT1M}
+    fixed-delay: ${JOB_INGESTION_FIXED_DELAY:PT15M}
+    minimum-request-interval: ${JOB_INGESTION_REQUEST_INTERVAL:PT0.25S}
+    connect-timeout: ${JOB_INGESTION_CONNECT_TIMEOUT:PT3S}
+    read-timeout: ${JOB_INGESTION_READ_TIMEOUT:PT10S}
