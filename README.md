@@ -25,7 +25,7 @@ jobpilot-ai/
 ## Prerequisites
 
 - Node.js 20+ and npm
-- Java 17 LTS (or Java 25 LTS) and Maven 3.9+
+- Java 25 LTS and Maven 3.9+
 - Python 3.11+ (recommended for future ML dependencies)
 - Docker Desktop or Docker Engine with Compose (or local PostgreSQL 16)
 
