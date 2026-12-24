@@ -1,9 +1,19 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI
 from pydantic import BaseModel
 
 from app.core.config import get_settings
+from app.modules.resume_parsing.api import router as resume_router
+from app.modules.resume_matching.api import router as matching_router
+from app.modules.resume_matching.worker import run_recompute_worker
+from app.modules.skill_gap_analysis.api import router as skill_gap_router
+from app.modules.internship_eligibility.api import router as internship_eligibility_router
+
+logger = logging.getLogger(__name__)
 
 
 class HealthResponse(BaseModel):
@@ -16,12 +26,38 @@ class HealthResponse(BaseModel):
 
 def create_app() -> FastAPI:
     settings = get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        worker: asyncio.Task[None] | None = None
+        if settings.ai_database_url:
+            worker = asyncio.create_task(run_recompute_worker(settings))
+        else:
+            logger.warning(
+                "AI_DATABASE_URL is empty; PostgreSQL match storage and automatic "
+                "match recomputation are disabled"
+            )
+        try:
+            yield
+        finally:
+            if worker is not None:
+                worker.cancel()
+                try:
+                    await worker
+                except asyncio.CancelledError:
+                    pass
+
     app = FastAPI(
         title="JobPilot AI Service",
         version=settings.ai_service_version,
         docs_url="/docs" if settings.ai_service_env == "dev" else None,
         redoc_url=None,
+        lifespan=lifespan,
     )
+    app.include_router(resume_router)
+    app.include_router(matching_router)
+    app.include_router(skill_gap_router)
+    app.include_router(internship_eligibility_router)
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:

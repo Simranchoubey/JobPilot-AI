@@ -3,9 +3,11 @@
 AI-powered multi-source job aggregation and career recommendation platform.
 
 Currently implemented:
-- **Database foundation (`V1`–`V5`):** 21 PostgreSQL tables managed with Flyway, UUID primary keys, ownership constraints, full-text search indexes, and refresh token storage.
+- **Database foundation (`V1`–`V7`):** 22 PostgreSQL tables managed with Flyway, UUID primary keys, ownership constraints, full-text search indexes, and refresh token storage.
 - **Authentication & RBAC:** Spring Boot cookie-based JWT auth, refresh token rotation with reuse detection, CSRF protection, restricted CORS, and `CANDIDATE` / `ADMIN` authorization.
 - **Job ingestion:** Scheduled Greenhouse, Lever, and Ashby public-board ingestion, normalized PostgreSQL persistence, source attribution, and duplicate prevention.
+- **AI service:** Token-protected PDF/DOCX resume parsing with explicit section and technical-skill extraction. Original files stay in private storage.
+- **Resume matching:** Local sentence embeddings combined with weighted skill coverage, eligibility checks, and candidate preferences. Results include score breakdowns and are persisted in PostgreSQL.
 - **Frontend UI:** Responsive dark-navy Next.js + TypeScript + Tailwind CSS interface covering landing, auth, dashboard, job discovery, job details, recommendations, resume manager, application tracker, saved jobs, settings, and admin dashboard. Live auth connects to Spring Boot; job listings, match scores, and admin metrics currently use clearly labelled mock UI data.
 
 ## Structure
@@ -26,7 +28,7 @@ jobpilot-ai/
 
 - Node.js 20+ and npm
 - Java 25 LTS and Maven 3.9+
-- Python 3.11+ (recommended for future ML dependencies)
+- Python 3.11+ for the AI service
 - Docker Desktop or Docker Engine with Compose (or local PostgreSQL 16)
 
 ## Local setup
@@ -107,7 +109,8 @@ Open `http://localhost:3000`.
 ## Notes
 
 - See `docs/architecture.md` for baseline decisions and service boundaries.
-- See `docs/database-er.md` for the PostgreSQL schema, ownership constraints, indexes, and ER diagram across Flyway migrations `V1` through `V4` (and `V5__auth_refresh_tokens.sql` in `docs/auth.md`).
+- See `docs/database-er.md` for the PostgreSQL schema, ownership constraints, indexes, and ER diagram. Flyway migrations cover the schema through `V7`.
 - See `docs/auth.md` for the cookie JWT, CSRF, and RBAC authentication flow.
 - See `docs/job-ingestion.md` for supported public endpoints, company source configuration, scheduler settings, and ingestion tests.
+- See `docs/ai-service-api.md` for the FastAPI resume parsing endpoint, authentication, limits, and private original-file storage.
 - Run database migration and auth integration tests against a disposable PostgreSQL 16 database by setting `JOBPILOT_TEST_DB_URL`, `JOBPILOT_TEST_DB_USER`, and `JOBPILOT_TEST_DB_PASSWORD` before running `mvn test`.

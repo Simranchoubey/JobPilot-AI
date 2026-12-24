@@ -2,301 +2,240 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
-import {
-  IconAlertTriangle,
-  IconBookmark,
-  IconCheckCircle,
-  IconExternalLink,
-} from "@/components/ui/icons";
-import { MatchScoreIndicator } from "@/components/ui/match-score-indicator";
-import { SkillBadges } from "@/components/ui/skill-badges";
-import { EmptyState } from "@/components/ui/states";
-import { useWorkspace } from "@/features/workspace/mock-store";
+import { IconBookmark, IconExternalLink } from "@/components/ui/icons";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { getJobDetails, setJobSaved } from "@/features/jobs/jobs-api";
+import { JobInsightsPanel } from "@/features/jobs/job-insights-panel";
+import { ApiError } from "@/lib/api-client";
+import type { JobDetails } from "@/types/jobs";
 
 export default function JobDetailsPage() {
   const params = useParams<{ id: string }>();
-  const {
-    jobs,
-    savedJobIds,
-    applications,
-    toggleSaveJob,
-    addApplicationFromJob,
-  } = useWorkspace();
+  const jobId = params.id;
+  const [job, setJob] = useState<JobDetails | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [retry, setRetry] = useState(0);
 
-  const job = jobs.find((item) => item.id === params.id);
+  const loadJob = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setNotFound(false);
+    try {
+      setJob(await getJobDetails(jobId));
+    } catch (cause) {
+      setJob(null);
+      setNotFound(cause instanceof ApiError && cause.status === 404);
+      setError(cause instanceof Error ? cause.message : "The job could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [jobId]);
 
-  if (!job) {
-    return (
-      <AppShell title="Job details" subtitle="Role not found">
-        <EmptyState
-          title="Sample job not found"
-          description="This job ID does not exist in the local mock dataset."
-          action={
-            <Link
-              href="/jobs"
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-500"
-            >
-              Back to Discover jobs
-            </Link>
-          }
-        />
-      </AppShell>
-    );
+  useEffect(() => {
+    void loadJob();
+  }, [loadJob, retry]);
+
+  async function toggleSave() {
+    if (!job) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await setJobSaved(job.id, !job.saved);
+      setJob({ ...job, saved: !job.saved });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update saved jobs.");
+    } finally {
+      setSaving(false);
+    }
   }
 
-  const saved = savedJobIds.includes(job.id);
-  const tracked = applications.some((app) => app.jobId === job.id);
-
-  const scoreBars = [
-    { label: "Semantic alignment", value: job.semanticScore },
-    { label: "Skill overlap", value: job.skillScore },
-    { label: "Experience fit", value: job.experienceScore },
-  ];
+  const primarySource = job?.sources.find((source) => source.primary) ?? job?.sources[0];
+  const applicationUrl = primarySource?.applicationUrl;
 
   return (
     <AppShell
-      title={job.title}
-      subtitle={`${job.company} · ${job.location}`}
+      title={job?.title ?? "Job details"}
+      subtitle={job ? `${job.companyName} · ${job.location || "Location not listed"}` : undefined}
+      showMockBanner={false}
       actions={
         <Link
           href="/jobs"
           className="rounded-lg border border-slate-700 bg-[#0a1122] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
         >
-          ← All jobs
+          All jobs
         </Link>
       }
     >
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          {job.riskLevel !== "LOW" ? (
-            <div
-              role="alert"
-              className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-5"
+      {loading ? <LoadingState label="Loading job details..." rows={3} /> : null}
+      {error && !notFound ? (
+        <ErrorState
+          title="Could not load job details"
+          message={error}
+          onRetry={() => setRetry((value) => value + 1)}
+        />
+      ) : null}
+      {notFound ? (
+        <EmptyState
+          title="Job listing not found"
+          description="This listing may have been removed or its identifier is invalid."
+          action={
+            <Link
+              href="/jobs"
+              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-500"
             >
-              <div className="flex items-center gap-2 text-rose-300">
-                <IconAlertTriangle className="h-4 w-4 shrink-0" />
-                <h2 className="text-sm font-semibold">
-                  Suspicious posting signals ({job.riskLevel} risk, sample)
-                </h2>
-              </div>
-              <ul className="mt-3 space-y-2 text-xs text-rose-100/90">
-                {job.riskSignals.map((signal) => (
-                  <li
-                    key={signal.code}
-                    className="rounded-lg border border-rose-500/20 bg-rose-950/40 px-3 py-2"
-                  >
-                    <span className="font-mono font-semibold text-rose-300">
-                      {signal.code}
-                    </span>
-                    <span className="ml-2">{signal.description}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+              Return to job search
+            </Link>
+          }
+        />
+      ) : null}
 
-          <section className="rounded-xl border border-slate-800 bg-[#0f172a] p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h2 className="text-xl font-semibold text-white">
-                  {job.title}
-                </h2>
-                <p className="mt-1 text-sm text-slate-300">{job.company}</p>
-                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
-                  <span>{job.location}</span>
-                  <span>{job.workMode}</span>
-                  <span>{job.employmentType.replace("_", " ")}</span>
-                  <span className="font-medium text-slate-100 tabular-nums">
-                    {job.salaryLabel}
-                  </span>
-                  <span>Posted {job.postedLabel}</span>
-                </div>
-              </div>
-              <MatchScoreIndicator score={job.matchScore} size="lg" showLabel />
-            </div>
-
-            <div className="mt-6 flex flex-wrap gap-3">
-              <a
-                href={job.applyUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500"
-              >
-                Open sample apply URL
-                <IconExternalLink className="h-3.5 w-3.5" />
-              </a>
-              <button
-                type="button"
-                onClick={() => addApplicationFromJob(job, "APPLIED")}
-                disabled={tracked}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#0a1122] px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-800 disabled:border-emerald-500/30 disabled:bg-emerald-500/10 disabled:text-emerald-300"
-              >
-                <IconCheckCircle className="h-4 w-4" />
-                {tracked ? "Tracked in Applications" : "Add to tracker"}
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleSaveJob(job.id)}
-                className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium ${
-                  saved
-                    ? "border-blue-500/40 bg-blue-500/15 text-blue-300"
-                    : "border-slate-700 bg-[#0a1122] text-slate-200 hover:bg-slate-800"
-                }`}
-              >
-                <IconBookmark className="h-4 w-4" filled={saved} />
-                {saved ? "Saved" : "Save job"}
-              </button>
-            </div>
-          </section>
-
-          <section className="space-y-4 rounded-xl border border-slate-800 bg-[#0f172a] p-6">
-            <h2 className="text-base font-semibold text-white">
-              Role overview
-            </h2>
-            {job.descriptionParagraphs.map((paragraph, index) => (
-              <p
-                key={index}
-                className="text-sm leading-relaxed text-slate-300"
-              >
-                {paragraph}
-              </p>
-            ))}
-
-            <h3 className="pt-2 text-sm font-semibold text-white">
-              Requirements
-            </h3>
-            <ul className="list-inside list-disc space-y-1.5 text-sm text-slate-300">
-              {job.requirements.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="rounded-xl border border-slate-800 bg-[#0f172a] p-6">
-            <h2 className="text-base font-semibold text-white">
-              Source attribution (multi-source links)
-            </h2>
-            <ul className="mt-4 space-y-2.5">
-              {job.sourceLinks.map((link) => (
-                <li
-                  key={link.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0a1122] px-4 py-3"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-slate-100">
-                      {link.sourceName}
-                      {link.isPrimary ? (
-                        <span className="ml-2 rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-300">
-                          Primary
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="text-xs text-slate-400">{link.attribution}</p>
-                  </div>
-                  <a
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-400 hover:text-blue-300"
-                  >
-                    Original link
-                    <IconExternalLink className="h-3 w-3" />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
-
-        <div className="space-y-6">
-          <section className="rounded-xl border border-slate-800 bg-[#0f172a] p-5">
-            <h2 className="text-sm font-semibold text-white">
-              Match breakdown (sample)
-            </h2>
-            <div className="mt-4 space-y-3.5">
-              {scoreBars.map((bar) => (
-                <div key={bar.label}>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-300">{bar.label}</span>
-                    <span className="font-semibold text-slate-100 tabular-nums">
-                      {bar.value}%
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-2 rounded-full bg-slate-800">
-                    <div
-                      className="h-2 rounded-full bg-blue-500"
-                      style={{ width: `${bar.value}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-5 space-y-3 border-t border-slate-800 pt-4">
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-emerald-300">
-                  Matched skills
-                </p>
-                <SkillBadges skills={job.matchedSkills} variant="matched" />
-              </div>
-              {job.missingSkills.length > 0 ? (
+      {!loading && job ? (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="space-y-6 lg:col-span-2">
+            <section className="rounded-xl border border-slate-800 bg-[#0f172a] p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <p className="mb-1.5 text-xs font-medium text-amber-300">
-                    Skill gaps
+                  <p className="text-xs font-medium uppercase tracking-wide text-emerald-300">
+                    {job.status}
                   </p>
-                  <SkillBadges skills={job.missingSkills} variant="missing" />
-                </div>
-              ) : null}
-            </div>
-          </section>
-
-          <section className="rounded-xl border border-slate-800 bg-[#0f172a] p-5">
-            <h2 className="text-sm font-semibold text-white">
-              Eligibility check (sample)
-            </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Verdict:{" "}
-              <span className="font-mono text-slate-200">
-                {job.eligibility.replace("_", " ")}
-              </span>
-            </p>
-            <ul className="mt-4 space-y-2.5 text-xs">
-              {job.eligibilityCriteria.map((criterion) => (
-                <li
-                  key={criterion.label}
-                  className="rounded-lg border border-slate-800 bg-[#0a1122] p-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-slate-200">
-                      {criterion.label}
-                    </span>
-                    <span
-                      className={`font-semibold ${
-                        criterion.passed === true
-                          ? "text-emerald-300"
-                          : criterion.passed === false
-                            ? "text-rose-300"
-                            : "text-amber-300"
-                      }`}
-                    >
-                      {criterion.passed === true
-                        ? "Pass"
-                        : criterion.passed === false
-                          ? "Fail"
-                          : "Review"}
-                    </span>
+                  <h2 className="mt-1 text-xl font-semibold text-white">{job.title}</h2>
+                  <p className="mt-1 text-sm text-slate-300">{job.companyName}</p>
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+                    <span>{job.location || "Location not listed"}</span>
+                    <span>{label(job.workMode)}</span>
+                    <span>{label(job.employmentType)}</span>
+                    <span>{label(job.experienceLevel)} experience</span>
+                    <span>{formatSalary(job)}</span>
+                    <span>Posted {formatDate(job.postedAt)}</span>
                   </div>
-                  <p className="mt-1 text-slate-400">
-                    Expected: {criterion.expected}
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleSave}
+                  disabled={saving}
+                  aria-pressed={job.saved}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium disabled:opacity-60 ${
+                    job.saved
+                      ? "border-blue-500/40 bg-blue-500/15 text-blue-300"
+                      : "border-slate-700 bg-[#0a1122] text-slate-200 hover:bg-slate-800"
+                  }`}
+                >
+                  <IconBookmark className="h-4 w-4" filled={job.saved} />
+                  {job.saved ? "Saved" : "Save job"}
+                </button>
+              </div>
+              {error ? <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p> : null}
+
+              {applicationUrl ? (
+                <a
+                  href={applicationUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-5 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500"
+                >
+                  Apply at source
+                  <IconExternalLink className="h-3.5 w-3.5" />
+                </a>
+              ) : null}
+            </section>
+
+            <section className="rounded-xl border border-slate-800 bg-[#0f172a] p-6">
+              <h2 className="text-base font-semibold text-white">Job description</h2>
+              <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-slate-300">
+                {job.description || "No description provided by the source."}
+              </p>
+            </section>
+
+            <JobInsightsPanel jobId={job.id} />
+
+            {job.skills.length > 0 ? (
+              <section className="rounded-xl border border-slate-800 bg-[#0f172a] p-6">
+                <h2 className="text-base font-semibold text-white">Listed skills</h2>
+                <ul className="mt-3 flex flex-wrap gap-2">
+                  {job.skills.map((skill) => (
+                    <li key={skill} className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200">
+                      {skill}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+          </div>
+
+          <aside className="h-fit rounded-xl border border-slate-800 bg-[#0f172a] p-5">
+            <h2 className="text-sm font-semibold text-white">Source attribution</h2>
+            <ul className="mt-4 space-y-3">
+              {job.sources.map((source) => (
+                <li key={source.id} className="rounded-lg border border-slate-800 bg-[#0a1122] p-3">
+                  <p className="text-sm font-medium text-slate-100">
+                    {source.sourceName}
+                    {source.primary ? (
+                      <span className="ml-2 text-[10px] font-semibold uppercase text-blue-300">Primary</span>
+                    ) : null}
                   </p>
-                  <p className="text-slate-400">Actual: {criterion.actual}</p>
+                  <p className="mt-1 text-xs text-slate-400">{source.attribution}</p>
+                  <div className="mt-3 flex flex-wrap gap-3">
+                    <ExternalLink href={source.url} label="Original posting" />
+                    <ExternalLink href={source.applicationUrl} label="Application link" />
+                  </div>
                 </li>
               ))}
             </ul>
-          </section>
+          </aside>
         </div>
-      </div>
+      ) : null}
     </AppShell>
   );
+}
+
+function ExternalLink({ href, label }: { href: string; label: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1 text-xs font-medium text-blue-400 hover:text-blue-300"
+    >
+      {label}
+      <IconExternalLink className="h-3 w-3" />
+    </a>
+  );
+}
+
+function label(value: string) {
+  return value.toLowerCase().replaceAll("_", " ");
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "not reported";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "not reported"
+    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
+}
+
+function formatSalary(job: JobDetails) {
+  if (job.salaryMin === null && job.salaryMax === null) return "Pay not listed";
+  const currency = job.salaryCurrency?.trim();
+  const amount = [job.salaryMin, job.salaryMax]
+    .filter((value): value is number => value !== null)
+    .map((value) => {
+      if (!currency) return String(value);
+      try {
+        return new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency,
+          maximumFractionDigits: 0,
+        }).format(value);
+      } catch {
+        return `${currency} ${value}`;
+      }
+    })
+    .join(" - ");
+  return `${amount}${job.salaryPeriod ? ` / ${label(job.salaryPeriod)}` : ""}`;
 }

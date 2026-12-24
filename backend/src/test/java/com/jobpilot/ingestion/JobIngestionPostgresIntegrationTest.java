@@ -33,33 +33,45 @@ class JobIngestionPostgresIntegrationTest {
 
         DriverManagerDataSource dataSource = new DriverManagerDataSource(databaseUrl, databaseUser, databasePassword);
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
-        JobIngestionRepository repository = new JobIngestionRepository(jdbcTemplate, new ObjectMapper());
+        JobIngestionRepository repository = new JobIngestionRepository(
+                jdbcTemplate, new ObjectMapper(), new JobDuplicateDetectionService());
         RestTemplate restTemplate = new RestTemplate();
         MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
         String token = "fixture-" + UUID.randomUUID();
         String otherToken = token + "-other";
+        String reviewToken = token + "-review";
         UUID sourceId = insertSource(jdbcTemplate, "Acme Corp", token);
         UUID otherSourceId = insertSource(jdbcTemplate, "Acme Corp", otherToken);
+        UUID reviewSourceId = insertSource(jdbcTemplate, "Acme Corp", reviewToken);
         ConfiguredJobSource source = new ConfiguredJobSource(sourceId, "GREENHOUSE", "Acme Corp", token, "{}");
         ConfiguredJobSource otherSource = new ConfiguredJobSource(
                 otherSourceId, "GREENHOUSE", "Acme Corp", otherToken, "{}");
+        ConfiguredJobSource reviewSource = new ConfiguredJobSource(
+                reviewSourceId, "GREENHOUSE", "Acme Corp", reviewToken, "{}");
         String title = "Platform Engineer " + token;
         String listingJson = """
                 {"jobs":[{"id":98765,"title":"%s","location":{"name":"Remote"},
                   "absolute_url":"https://boards.greenhouse.io/acme/jobs/98765",
-                                                                        "content":"<p>Build reliable services.</p>"}]}
+                  "content":"<p>Build reliable services and support product teams with thoughtful engineering practices.</p>"}]}
+                """.formatted(title);
+        String reviewListingJson = """
+                {"jobs":[{"id":98766,"title":"%s","location":{"name":"Remote"},
+                  "absolute_url":"https://boards.greenhouse.io/acme/jobs/98766",
+                  "content":"<p>Build reliable services and support product teams with thoughtful engineering practices. We value collaboration.</p>"}]}
                 """.formatted(title);
         expectBoard(server, token, listingJson);
         expectBoard(server, otherToken, listingJson);
+        expectBoard(server, reviewToken, reviewListingJson);
         GreenhouseJobSourceConnector connector = new GreenhouseJobSourceConnector(restTemplate, java.time.Duration.ZERO);
         JobIngestionService service = new JobIngestionService(repository, List.of(connector));
 
         try {
                         assertThat(repository.findEnabledSources())
                                         .extracting(ConfiguredJobSource::id)
-                                        .containsExactlyInAnyOrder(sourceId, otherSourceId);
+                                        .containsExactlyInAnyOrder(sourceId, otherSourceId, reviewSourceId);
             service.ingestSource(source, "MANUAL_ADMIN");
             service.ingestSource(otherSource, "MANUAL_ADMIN");
+            service.ingestSource(reviewSource, "MANUAL_ADMIN");
 
             assertThat(jdbcTemplate.queryForObject("""
                     SELECT COUNT(DISTINCT job_id) FROM source_job_links
@@ -73,22 +85,40 @@ class JobIngestionPostgresIntegrationTest {
             assertThat(jdbcTemplate.queryForObject("""
                     SELECT description_text FROM jobs
                     WHERE primary_source_id = ? AND title = ?
-                    """, String.class, sourceId, title)).isEqualTo("Build reliable services.");
+                    """, String.class, sourceId, title))
+                    .isEqualTo("Build reliable services and support product teams with thoughtful engineering practices.");
+            assertThat(jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*) FROM jobs
+                    WHERE possible_duplicate_of = (
+                        SELECT id FROM jobs WHERE primary_source_id = ? AND title = ?
+                    ) AND status = 'NEEDS_REVIEW'
+                    """, Integer.class, sourceId, title)).isEqualTo(1);
+            assertThat(jdbcTemplate.queryForObject("""
+                    SELECT review_required_count FROM ingestion_logs WHERE job_source_id = ?
+                    ORDER BY started_at DESC LIMIT 1
+                    """, Integer.class, reviewSourceId)).isEqualTo(1);
+            assertThat(jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*) FROM jobs
+                    WHERE first_seen_at <= last_seen_at AND title = ?
+                    """, Integer.class, title)).isEqualTo(2);
             assertThat(jdbcTemplate.queryForObject("""
                     SELECT COUNT(*) FROM ingestion_logs
-                    WHERE job_source_id IN (?, ?) AND status = 'SUCCEEDED'
+                    WHERE job_source_id IN (?, ?, ?) AND status = 'SUCCEEDED'
                       AND fetched_count = 1 AND finished_at IS NOT NULL
-                    """, Integer.class, sourceId, otherSourceId)).isEqualTo(2);
+                    """, Integer.class, sourceId, otherSourceId, reviewSourceId)).isEqualTo(3);
             assertThat(jdbcTemplate.queryForObject("""
                     SELECT duplicate_count FROM ingestion_logs WHERE job_source_id = ?
                     ORDER BY started_at DESC LIMIT 1
                     """, Integer.class, otherSourceId)).isEqualTo(1);
             server.verify();
         } finally {
-            jdbcTemplate.update("DELETE FROM ingestion_logs WHERE job_source_id IN (?, ?)", sourceId, otherSourceId);
-            jdbcTemplate.update("DELETE FROM source_job_links WHERE job_source_id IN (?, ?)", sourceId, otherSourceId);
+            jdbcTemplate.update("DELETE FROM ingestion_logs WHERE job_source_id IN (?, ?, ?)",
+                    sourceId, otherSourceId, reviewSourceId);
+            jdbcTemplate.update("DELETE FROM source_job_links WHERE job_source_id IN (?, ?, ?)",
+                    sourceId, otherSourceId, reviewSourceId);
             jdbcTemplate.update("DELETE FROM jobs WHERE title = ? AND company_name = 'Acme Corp'", title);
-            jdbcTemplate.update("DELETE FROM job_sources WHERE id IN (?, ?)", sourceId, otherSourceId);
+            jdbcTemplate.update("DELETE FROM job_sources WHERE id IN (?, ?, ?)",
+                    sourceId, otherSourceId, reviewSourceId);
         }
     }
 

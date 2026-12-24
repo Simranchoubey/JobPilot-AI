@@ -1,5 +1,6 @@
 package com.jobpilot.ingestion;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,10 @@ public class JobIngestionService {
         repository.findEnabledSources().forEach(source -> ingestSource(source, triggerType));
     }
 
+    public JobIngestionRepository.ListingStatusUpdate refreshListingStatuses(Duration staleAfter) {
+        return repository.refreshListingStatuses(staleAfter);
+    }
+
     public void ingestSource(ConfiguredJobSource source, String triggerType) {
         JobSourceConnector connector = connectors.get(source.sourceType());
         if (connector == null) {
@@ -38,6 +43,7 @@ public class JobIngestionService {
         int created = 0;
         int updated = 0;
         int duplicates = 0;
+        int reviewRequired = 0;
         int errors = 0;
         String errorSummary = null;
         String status;
@@ -50,6 +56,7 @@ public class JobIngestionService {
                         case CREATED -> created++;
                         case UPDATED -> updated++;
                         case DUPLICATE -> duplicates++;
+                        case NEEDS_REVIEW -> reviewRequired++;
                     }
                 } catch (RuntimeException exception) {
                     errors++;
@@ -66,9 +73,10 @@ public class JobIngestionService {
             logger.error("Job ingestion failed for source {} ({})", source.companyName(), source.sourceType(), exception);
         }
 
-        repository.finishIngestionLog(logId, status, fetched, created, updated, duplicates, errors, errorSummary);
-        logger.info("Job ingestion {} for {}: fetched={}, created={}, updated={}, duplicates={}, errors={}",
-                status, source.companyName(), fetched, created, updated, duplicates, errors);
+        repository.finishIngestionLog(
+                logId, status, fetched, created, updated, duplicates, reviewRequired, errors, errorSummary);
+        logger.info("Job ingestion {} for {}: fetched={}, created={}, updated={}, duplicates={}, reviewRequired={}, errors={}",
+                status, source.companyName(), fetched, created, updated, duplicates, reviewRequired, errors);
     }
 
     private static String summarize(RuntimeException exception) {
