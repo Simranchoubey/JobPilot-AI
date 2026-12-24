@@ -1,5 +1,7 @@
 from functools import lru_cache
+from pathlib import Path
 
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +21,33 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     llm_provider: str = "none"
     llm_api_key: str = ""
+    resume_max_upload_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
+    resume_max_uncompressed_bytes: int = Field(default=50 * 1024 * 1024, gt=0)
+    resume_max_pages: int = Field(default=100, gt=0)
+    resume_storage_path: Path = Path("./private-resume-objects")
+    match_skill_weight: float = Field(default=0.35, ge=0.0, le=1.0)
+    match_semantic_weight: float = Field(default=0.35, ge=0.0, le=1.0)
+    match_eligibility_weight: float = Field(default=0.20, ge=0.0, le=1.0)
+    match_preference_weight: float = Field(default=0.10, ge=0.0, le=1.0)
+    match_embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    match_embedding_device: str = "cpu"
+    ai_database_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("AI_DATABASE_URL", "DB_URL"),
+    )
+    match_recompute_poll_seconds: float = Field(default=2.0, gt=0.1, le=60.0)
+
+    @model_validator(mode="after")
+    def validate_match_weights(self) -> "Settings":
+        weights = (
+            self.match_skill_weight,
+            self.match_semantic_weight,
+            self.match_eligibility_weight,
+            self.match_preference_weight,
+        )
+        if not abs(sum(weights) - 1.0) < 1e-9:
+            raise ValueError("Match weights must sum to 1.")
+        return self
 
 
 @lru_cache

@@ -4,6 +4,7 @@ public record JobPersistenceResult(Kind kind) {
     public enum Kind {
         CREATED,
         UPDATED,
-        DUPLICATE
+        DUPLICATE,
+        NEEDS_REVIEW
     }
 }

@@ -1,0 +1,62 @@
+[
+  {
+    "resume": "Data analyst with experience building dashboards, writing SQL queries, cleaning data with Python and communicating business trends.",
+    "job": "Seeking a data analyst to build business intelligence dashboards, query SQL databases, prepare datasets in Python and report trends.",
+    "relevant": true
+  },
+  {
+    "resume": "Data analyst with experience building dashboards, writing SQL queries, cleaning data with Python and communicating business trends.",
+    "job": "Frontend developer to implement accessible React components, TypeScript interfaces, browser testing and responsive product pages.",
+    "relevant": false
+  },
+  {
+    "resume": "Frontend engineer building accessible React interfaces, TypeScript design systems, responsive pages and browser tests.",
+    "job": "Frontend developer to implement accessible React components, TypeScript interfaces, browser testing and responsive product pages.",
+    "relevant": true
+  },
+  {
+    "resume": "Frontend engineer building accessible React interfaces, TypeScript design systems, responsive pages and browser tests.",
+    "job": "Senior data analyst to build financial forecasts, SQL reports and Python data pipelines for business operations.",
+    "relevant": false
+  },
+  {
+    "resume": "Backend engineer designing Java and Spring services, PostgreSQL schemas, REST APIs and containerized deployments.",
+    "job": "Build backend services with Java and Spring, maintain PostgreSQL data models, publish REST endpoints and ship containers.",
+    "relevant": true
+  },
+  {
+    "resume": "Backend engineer designing Java and Spring services, PostgreSQL schemas, REST APIs and containerized deployments.",
+    "job": "Product designer responsible for user research, wireframes, Figma prototypes and usability studies.",
+    "relevant": false
+  },
+  {
+    "resume": "Cloud platform engineer using Kubernetes, Docker, AWS, Terraform and continuous delivery to operate distributed services.",
+    "job": "Platform role managing Kubernetes clusters, Docker workloads, AWS infrastructure, Terraform modules and CI/CD pipelines.",
+    "relevant": true
+  },
+  {
+    "resume": "Cloud platform engineer using Kubernetes, Docker, AWS, Terraform and continuous delivery to operate distributed services.",
+    "job": "Mobile application developer building native Android screens, Kotlin services and Play Store releases.",
+    "relevant": false
+  },
+  {
+    "resume": "Machine learning engineer training Python models with PyTorch, scikit-learn and TensorFlow, then deploying inference APIs.",
+    "job": "Develop machine learning models using Python and PyTorch, compare results with scikit-learn, and deploy model-serving endpoints.",
+    "relevant": true
+  },
+  {
+    "resume": "Machine learning engineer training Python models with PyTorch, scikit-learn and TensorFlow, then deploying inference APIs.",
+    "job": "Account executive responsible for prospecting, sales calls, pipeline management and contract negotiation.",
+    "relevant": false
+  },
+  {
+    "resume": "Database engineer tuning PostgreSQL queries, designing relational schemas, managing backups and supporting production migrations.",
+    "job": "Database administrator to maintain relational data stores, optimize PostgreSQL queries, manage backups and support migrations.",
+    "relevant": true
+  },
+  {
+    "resume": "Database engineer tuning PostgreSQL queries, designing relational schemas, managing backups and supporting production migrations.",
+    "job": "Recruiter coordinating interviews, sourcing candidates and advising hiring managers on open roles.",
+    "relevant": false
+  }
+]
