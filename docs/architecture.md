@@ -6,7 +6,7 @@ Phase 0 sets up the monorepo skeleton with no business modules yet.
 
 - `frontend/`: Next.js (App Router), React 19, TypeScript, Tailwind CSS v4. Communicates only with Spring Boot over REST.
 - `backend/`: Spring Boot 3.5.6 modular monolith targeting Java 25 LTS. Owns authentication, authorization, persistence, Flyway migrations, job ingestion, workflow state, and calls to the AI service.
-- `ai-service/`: Python 3.11 FastAPI service. Stays internal to the backend and will own resume parsing, embeddings, matching calculations, skill gap extraction, and LLM-backed suggestions through a replaceable provider interface.
+- `ai-service/`: Python 3.11 FastAPI service. Stays internal to the backend. Resume parsing is implemented; embeddings, matching, skill gaps, recommendations, and LLM-backed suggestions remain separate planned modules behind replaceable provider interfaces.
 - `database/`: PostgreSQL initialization scripts (enabling `pgvector`). All schema tables and indexes will be added as Flyway migrations under `backend/src/main/resources/db/migration/`.
 
 ## Key baseline decisions

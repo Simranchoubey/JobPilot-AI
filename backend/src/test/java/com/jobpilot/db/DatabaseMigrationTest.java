@@ -46,7 +46,12 @@ class DatabaseMigrationTest {
             "notifications",
             "ingestion_logs",
             "refresh_tokens",
-            "candidate_skills"
+            "candidate_skills",
+            "job_link_submissions",
+            "match_recompute_queue",
+            "recommendation_catalog_revision",
+            "recommendation_cache_state",
+            "job_recommendation_cache_entries"
     );
 
     private static String dbUrl;
@@ -73,7 +78,7 @@ class DatabaseMigrationTest {
     }
 
     @Test
-    void allTwentyTablesExistWithUuidPrimaryKeys() throws Exception {
+    void allTablesExistWithUuidPrimaryKeys() throws Exception {
         Set<String> foundTables = new HashSet<>();
         try (Connection conn = connect();
              PreparedStatement ps = conn.prepareStatement("""
@@ -95,7 +100,7 @@ class DatabaseMigrationTest {
             }
         }
         assertThat(foundTables).containsAll(REQUIRED_TABLES);
-        assertThat(foundTables).hasSize(22);
+        assertThat(foundTables).hasSize(27);
     }
 
     @Test
@@ -109,7 +114,8 @@ class DatabaseMigrationTest {
                 assertThat(rs.getBoolean("success")).isTrue();
                 versions.add(rs.getString("version"));
             }
-            assertThat(versions).containsExactlyInAnyOrder("1", "2", "3", "4", "5", "6");
+            assertThat(versions).containsExactlyInAnyOrder(
+                    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
         }
     }
 
@@ -126,7 +132,7 @@ class DatabaseMigrationTest {
     }
 
     @Test
-    void preventsDuplicateExternalJobsAndSupportsMultipleSourcesPerCanonicalJob() throws Exception {
+    void preventsDuplicateExternalJobsAndAvoidsWeakFingerprintMerges() throws Exception {
         try (Connection conn = connect()) {
             conn.setAutoCommit(false);
             UUID greenhouse = insertSource(conn, "gh-acme", "GREENHOUSE", "acme");
@@ -163,9 +169,83 @@ class DatabaseMigrationTest {
             insertJob(conn, "SWE Intern", "FP Corp", "fp-same-001", "ARCHIVED");
             insertJob(conn, "SWE Intern", "FP Corp", "fp-same-001", "ACTIVE");
 
-            assertThatThrownBy(() -> insertJob(conn, "SWE Intern", "FP Corp", "fp-same-001", "ACTIVE"))
-                    .isInstanceOf(SQLException.class)
-                    .hasMessageContaining("uq_jobs_active_fingerprint");
+            insertJob(conn, "SWE Intern", "FP Corp", "fp-same-001", "ACTIVE");
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT COUNT(*) FROM jobs WHERE content_fingerprint = 'fp-same-001' AND status = 'ACTIVE'");
+                 ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                assertThat(rs.getInt(1)).isEqualTo(2);
+            }
+            conn.rollback();
+        }
+    }
+
+    @Test
+    void queuesMatchRecalculationAfterResumeJobAndPreferenceChanges() throws Exception {
+        try (Connection conn = connect()) {
+            conn.setAutoCommit(false);
+            UUID userId = insertUser(conn, "recompute@example.com", "CANDIDATE");
+            UUID jobId = insertJob(conn, "Backend Engineer", "Recompute Co", "fp-recompute-001", "ACTIVE");
+            UUID resumeId;
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO resumes (
+                        user_id, title, original_filename, storage_key, mime_type,
+                        file_size_bytes, sha256_checksum, parse_status, extracted_text, is_primary
+                    ) VALUES (?, 'Resume', 'resume.pdf', 'recompute-key', 'application/pdf',
+                              2048, REPEAT('b', 64), 'PARSED', 'Initial resume text', TRUE)
+                    RETURNING id
+                    """)) {
+                ps.setObject(1, userId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    resumeId = rs.getObject(1, UUID.class);
+                }
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO job_matches (user_id, resume_id, job_id, overall_score)
+                    VALUES (?, ?, ?, 50)
+                    """)) {
+                ps.setObject(1, userId);
+                ps.setObject(2, resumeId);
+                ps.setObject(3, jobId);
+                ps.executeUpdate();
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE resumes SET extracted_text = 'Updated resume text' WHERE id = ?")) {
+                ps.setObject(1, resumeId);
+                ps.executeUpdate();
+            }
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO job_preferences (user_id, work_modes)
+                    VALUES (?, ARRAY['REMOTE'])
+                    """)) {
+                ps.setObject(1, userId);
+                ps.executeUpdate();
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE jobs SET description_text = 'Updated job description' WHERE id = ?")) {
+                ps.setObject(1, jobId);
+                ps.executeUpdate();
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    SELECT q.status, m.recompute_pending
+                    FROM match_recompute_queue q
+                    JOIN job_matches m USING (user_id, resume_id, job_id)
+                    WHERE q.user_id = ? AND q.resume_id = ? AND q.job_id = ?
+                    """)) {
+                ps.setObject(1, userId);
+                ps.setObject(2, resumeId);
+                ps.setObject(3, jobId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getString("status")).isEqualTo("PENDING");
+                    assertThat(rs.getBoolean("recompute_pending")).isTrue();
+                    assertThat(rs.next()).isFalse();
+                }
+            }
             conn.rollback();
         }
     }
@@ -442,14 +522,18 @@ class DatabaseMigrationTest {
             throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
             INSERT INTO jobs (
-                title, company_name, description_text, canonical_apply_url, content_fingerprint, status
-            ) VALUES (?, ?, 'Build APIs and backend services.', 'https://example.com/apply', ?, ?)
+                title, company_name, normalized_title, normalized_company_name, normalized_location,
+                description_text, canonical_apply_url, content_fingerprint, status
+            ) VALUES (?, ?, LOWER(?), LOWER(?), '', 'Build APIs and backend services.',
+                      'https://example.com/apply', ?, ?)
             RETURNING id
         """)) {
             ps.setString(1, title);
             ps.setString(2, company);
-            ps.setString(3, fp);
-            ps.setString(4, status);
+            ps.setString(3, title);
+            ps.setString(4, company);
+            ps.setString(5, fp);
+            ps.setString(6, status);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getObject(1, UUID.class);

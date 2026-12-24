@@ -1,47 +1,81 @@
 "use client";
 
 import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
-import { ApplicationStatusBadge } from "@/components/ui/application-status-badge";
-import { JobCard } from "@/components/ui/job-card";
+import { DiscoveryJobCard } from "@/components/ui/discovery-job-card";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { useAuth } from "@/features/auth/auth-context";
+import { getRecentJobs, getSavedJobs, setJobSaved } from "@/features/jobs/jobs-api";
 import { useWorkspace } from "@/features/workspace/mock-store";
+import type { JobSummary } from "@/types/jobs";
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { jobs, savedJobIds, applications, resumes, toggleSaveJob } =
-    useWorkspace();
+  const { applications, resumes } = useWorkspace();
+  const [recentJobs, setRecentJobs] = useState<JobSummary[]>([]);
+  const [savedJobs, setSavedJobs] = useState<JobSummary[]>([]);
+  const [savedJobCount, setSavedJobCount] = useState(0);
+  const [loadingJobs, setLoadingJobs] = useState(true);
+  const [jobsError, setJobsError] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(0);
 
-  const topMatches = [...jobs]
-    .filter((job) => job.riskLevel === "LOW")
-    .sort((a, b) => b.matchScore - a.matchScore)
-    .slice(0, 2);
+  const loadLiveJobs = useCallback(async () => {
+    setLoadingJobs(true);
+    setJobsError(null);
+    try {
+      const [recent, saved] = await Promise.all([
+        getRecentJobs(4),
+        getSavedJobs(0, 3),
+      ]);
+      setRecentJobs(recent);
+      setSavedJobs(saved.content);
+      setSavedJobCount(saved.totalElements);
+    } catch (error) {
+      setJobsError(error instanceof Error ? error.message : "Could not load live jobs.");
+    } finally {
+      setLoadingJobs(false);
+    }
+  }, []);
 
-  const avgMatch = Math.round(
-    topMatches.reduce((sum, item) => sum + item.matchScore, 0) /
-      Math.max(1, topMatches.length),
-  );
+  useEffect(() => {
+    void loadLiveJobs();
+  }, [loadLiveJobs, refresh]);
+
+  async function toggleSave(job: JobSummary) {
+    try {
+      await setJobSaved(job.id, !job.saved);
+      setRecentJobs((previous) => previous.map((item) =>
+        item.id === job.id ? { ...item, saved: !job.saved } : item));
+      setSavedJobs((previous) => job.saved
+        ? previous.filter((item) => item.id !== job.id)
+        : [{ ...job, saved: true }, ...previous].slice(0, 3));
+      setSavedJobCount((count) => Math.max(0, count + (job.saved ? -1 : 1)));
+    } catch (error) {
+      setJobsError(error instanceof Error ? error.message : "Could not update saved jobs.");
+    }
+  }
 
   const kpis = [
     {
-      label: "Active applications",
+      label: "Tracked applications",
       value: applications.length,
-      note: "Sample tracker count",
+      note: "Application tracker preview",
     },
     {
       label: "Saved jobs",
-      value: savedJobIds.length,
-      note: "Bookmarked sample roles",
+      value: savedJobCount,
+      note: "Bookmarked live listings",
     },
     {
-      label: "Top match average",
-      value: `${avgMatch}%`,
-      note: "From sample match scores",
+      label: "Recently posted jobs",
+      value: recentJobs.length,
+      note: "Live from connected sources",
     },
     {
       label: "Resumes stored",
       value: resumes.length,
-      note: "Sample UI versions",
+      note: "Resume manager preview",
     },
   ];
 
@@ -53,6 +87,7 @@ export default function DashboardPage() {
           ? `Signed in as ${user.fullName} (${user.role})`
           : "Candidate overview"
       }
+      showMockBanner={false}
       actions={
         <Link
           href="/jobs"
@@ -81,61 +116,75 @@ export default function DashboardPage() {
         <section className="space-y-4 lg:col-span-2">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-white">
-              Top matches (sample)
-            </h2>
+                Recently posted jobs
+              </h2>
             <Link
-              href="/recommended"
+              href="/jobs"
               className="text-xs font-medium text-blue-400 hover:text-blue-300"
             >
-              View all recommendations →
+              Browse all jobs →
             </Link>
           </div>
-          <div className="space-y-4">
-            {topMatches.map((job) => (
-              <JobCard
-                key={job.id}
-                job={job}
-                saved={savedJobIds.includes(job.id)}
-                onToggleSave={toggleSaveJob}
-              />
-            ))}
-          </div>
+          {jobsError ? (
+            <ErrorState
+              title="Could not load live jobs"
+              message={jobsError}
+              onRetry={() => setRefresh((value) => value + 1)}
+            />
+          ) : loadingJobs ? (
+            <LoadingState label="Loading recent jobs..." rows={2} />
+          ) : recentJobs.length === 0 ? (
+            <EmptyState
+              title="No recent live listings"
+              description="New jobs will appear here after connected sources publish listings."
+            />
+          ) : (
+            <div className="space-y-4">
+              {recentJobs.map((job) => (
+                <DiscoveryJobCard
+                  key={job.id}
+                  job={job}
+                  onToggleSave={toggleSave}
+                />
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-white">
-              Pipeline snapshot
+              Saved jobs
             </h2>
             <Link
-              href="/applications"
+              href="/saved"
               className="text-xs font-medium text-blue-400 hover:text-blue-300"
             >
-              Tracker →
+              View saved →
             </Link>
           </div>
-
-          <div className="space-y-2.5 rounded-xl border border-slate-800 bg-[#0f172a] p-4">
-            {applications.slice(0, 4).map((app) => (
-              <div
-                key={app.id}
-                className="flex items-start justify-between gap-3 rounded-lg border border-slate-800/80 bg-[#0a1122] p-3"
-              >
-                <div className="min-w-0">
+          {jobsError ? null : loadingJobs ? (
+            <LoadingState label="Loading saved jobs..." rows={1} />
+          ) : savedJobs.length === 0 ? (
+            <EmptyState
+              title="No saved jobs yet"
+              description="Save a live listing from Discover jobs to keep it here."
+            />
+          ) : (
+            <div className="space-y-2.5 rounded-xl border border-slate-800 bg-[#0f172a] p-4">
+              {savedJobs.map((job) => (
+                <div key={job.id} className="rounded-lg border border-slate-800 bg-[#0a1122] p-3">
                   <Link
-                    href={`/jobs/${app.jobId}`}
+                    href={`/jobs/${job.id}`}
                     className="block truncate text-sm font-medium text-slate-100 hover:text-blue-300"
                   >
-                    {app.jobTitle}
+                    {job.title}
                   </Link>
-                  <p className="truncate text-xs text-slate-400">
-                    {app.company}
-                  </p>
+                  <p className="mt-1 truncate text-xs text-slate-400">{job.companyName}</p>
                 </div>
-                <ApplicationStatusBadge status={app.status} />
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
 
           {user ? (
             <div className="rounded-xl border border-slate-800 bg-[#0a1122] p-4">
