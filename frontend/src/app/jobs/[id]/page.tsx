@@ -6,6 +6,11 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { IconBookmark, IconExternalLink } from "@/components/ui/icons";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import {
+  createApplication,
+  getApplications,
+  type TrackedApplication,
+} from "@/features/applications/applications-api";
 import { getJobDetails, setJobSaved } from "@/features/jobs/jobs-api";
 import { JobInsightsPanel } from "@/features/jobs/job-insights-panel";
 import { ApiError } from "@/lib/api-client";
@@ -19,6 +24,10 @@ export default function JobDetailsPage() {
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [tracking, setTracking] = useState(false);
+  const [trackedApplication, setTrackedApplication] =
+    useState<TrackedApplication | null>(null);
+  const [trackerError, setTrackerError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
 
   const loadJob = useCallback(async () => {
@@ -40,6 +49,28 @@ export default function JobDetailsPage() {
     void loadJob();
   }, [loadJob, retry]);
 
+  const loadedJobId = job?.id;
+  useEffect(() => {
+    if (!loadedJobId) return;
+    let active = true;
+    void getApplications()
+      .then((records) => {
+        if (active) {
+          setTrackedApplication(
+            records.find((record) => record.jobId === loadedJobId) ?? null,
+          );
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setTrackerError("Could not check whether this job is already tracked.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadedJobId]);
+
   async function toggleSave() {
     if (!job) return;
     setSaving(true);
@@ -51,6 +82,41 @@ export default function JobDetailsPage() {
       setError(cause instanceof Error ? cause.message : "Could not update saved jobs.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function trackApplication() {
+    if (!job) return;
+    setTracking(true);
+    setTrackerError(null);
+    try {
+      setTrackedApplication(await createApplication({ jobId: job.id }));
+    } catch (cause) {
+      const createError =
+        cause instanceof ApiError
+          ? cause.message
+          : "This job could not be added to your application tracker.";
+      setTrackerError(createError);
+      if (cause instanceof ApiError && cause.status === 409) {
+        try {
+          const records = await getApplications();
+          const existing = records.find((record) => record.jobId === job.id) ?? null;
+          if (existing) {
+            setTrackedApplication(existing);
+            setTrackerError(null);
+          } else {
+            setTrackerError(`${createError} The existing tracker entry could not be loaded.`);
+          }
+        } catch (refreshCause) {
+          setTrackerError(
+            refreshCause instanceof ApiError
+              ? `${createError} ${refreshCause.message}`
+              : `${createError} The existing tracker entry could not be loaded.`,
+          );
+        }
+      }
+    } finally {
+      setTracking(false);
     }
   }
 
@@ -130,6 +196,9 @@ export default function JobDetailsPage() {
                 </button>
               </div>
               {error ? <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p> : null}
+              {trackerError ? (
+                <p role="alert" className="mt-3 text-sm text-rose-300">{trackerError}</p>
+              ) : null}
 
               {applicationUrl ? (
                 <a
@@ -142,6 +211,33 @@ export default function JobDetailsPage() {
                   <IconExternalLink className="h-3.5 w-3.5" />
                 </a>
               ) : null}
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                {trackedApplication ? (
+                  <>
+                    <span className="text-xs text-slate-400">
+                      In your tracker as {trackedApplication.status}.
+                    </span>
+                    <Link
+                      href={`/applications/${trackedApplication.id}`}
+                      className="text-xs font-medium text-blue-300 hover:text-blue-200"
+                    >
+                      Open application tracker
+                    </Link>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void trackApplication()}
+                    disabled={tracking}
+                    className="rounded-lg border border-slate-700 px-3.5 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {tracking ? "Adding..." : "Track this job"}
+                  </button>
+                )}
+              </div>
+              <p className="mt-2 text-xs text-slate-400">
+                Tracking does not submit an application. Apply on the employer&apos;s site, then confirm the submission in your tracker.
+              </p>
             </section>
 
             <section className="rounded-xl border border-slate-800 bg-[#0f172a] p-6">

@@ -15,9 +15,15 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev -- --hostname 127.0.0.1 --port 3100",
+    command:
+      "npm run build && mkdir -p .next/standalone/.next && cp -R .next/static .next/standalone/.next/static && node .next/standalone/server.js",
     url: "http://127.0.0.1:3100",
     reuseExistingServer: !process.env.CI,
+    env: {
+      HOSTNAME: "127.0.0.1",
+      NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:3100",
+      PORT: "3100",
+    },
     timeout: 120_000,
   },
 });

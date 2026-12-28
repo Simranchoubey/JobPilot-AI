@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jobpilot.auth.domain.UserRole;
 import com.jobpilot.auth.security.AuthCookieService;
+import com.jobpilot.admin.service.ApiErrorLogService;
 import com.jobpilot.auth.security.AuthUserPrincipal;
 import com.jobpilot.auth.security.JsonSecurityErrorHandler;
 import com.jobpilot.auth.security.JwtTokenService;
@@ -45,6 +46,9 @@ class JobLinkSubmissionApiTest {
 
     @MockBean
     private JobLinkSubmissionService service;
+
+    @MockBean
+    private ApiErrorLogService apiErrorLogService;
 
     @Test
     void acceptsAuthenticatedJobLinkSubmission() throws Exception {
