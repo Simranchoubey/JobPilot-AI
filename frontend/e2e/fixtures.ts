@@ -119,9 +119,6 @@ export async function mockAuthenticatedSession(page: Page) {
       }),
     }),
   );
-  await page.route("**/api/auth/refresh", (route) =>
-    json(route, { detail: "No active session found." }, 401),
-  );
   await page.route("**/api/jobs/filters", (route) => json(route, options));
 }
 

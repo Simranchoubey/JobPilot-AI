@@ -21,8 +21,6 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     llm_provider: str = "none"
     llm_api_key: str = ""
-    llm_api_base_url: str = "https://api.openai.com/v1"
-    llm_model: str = "gpt-4o-mini"
     resume_max_upload_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
     resume_max_uncompressed_bytes: int = Field(default=50 * 1024 * 1024, gt=0)
     resume_max_pages: int = Field(default=100, gt=0)
@@ -41,10 +39,6 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_match_weights(self) -> "Settings":
-        if self.ai_service_env.lower() in {"prod", "production"}:
-            if len(self.ai_service_token) < 32:
-                raise ValueError("AI_SERVICE_TOKEN must contain at least 32 characters in production.")
-
         weights = (
             self.match_skill_weight,
             self.match_semantic_weight,

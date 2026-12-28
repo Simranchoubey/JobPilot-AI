@@ -13,7 +13,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobpilot.auth.domain.UserRole;
 import com.jobpilot.auth.security.AuthCookieService;
-import com.jobpilot.admin.service.ApiErrorLogService;
 import com.jobpilot.auth.security.AuthUserPrincipal;
 import com.jobpilot.auth.security.JsonSecurityErrorHandler;
 import com.jobpilot.auth.security.JwtTokenService;
@@ -46,9 +45,6 @@ class JobInsightsApiTest {
 
     @MockBean
     private JobInsightsService service;
-
-    @MockBean
-    private ApiErrorLogService apiErrorLogService;
 
     @Test
     void acceptsAuthenticatedSkillGapAnalysis() throws Exception {

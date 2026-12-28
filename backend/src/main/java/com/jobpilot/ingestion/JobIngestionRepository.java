@@ -49,11 +49,8 @@ public class JobIngestionRepository {
                 SELECT id, source_type, name, board_identifier, base_url, config::text
                 FROM job_sources
                 WHERE is_enabled = TRUE
-                  AND (board_identifier IS NOT NULL OR base_url IS NOT NULL)
-                  AND source_type IN (
-                      'GREENHOUSE', 'LEVER', 'ASHBY', 'WORKDAY',
-                      'SMARTRECRUITERS', 'PERSONIO', 'PINPOINT', 'RECRUITEE', 'WORKABLE', 'TEAMTAILOR'
-                  )
+                  AND board_identifier IS NOT NULL
+                  AND source_type IN ('GREENHOUSE', 'LEVER', 'ASHBY')
                   AND (sync_interval_minutes IS NULL OR last_synced_at IS NULL
                        OR last_synced_at <= NOW() - (sync_interval_minutes * INTERVAL '1 minute'))
                 ORDER BY source_type, name
@@ -162,19 +159,15 @@ public class JobIngestionRepository {
         UUID jobId = jdbcTemplate.queryForObject("""
                 INSERT INTO jobs (
                     title, company_name, normalized_title, normalized_company_name, normalized_location,
-                    location_text, department, work_mode, employment_type,
-                    salary_min, salary_max, salary_currency, salary_period,
-                    description_text, canonical_apply_url, canonical_identifier, primary_source_id,
-                    content_fingerprint, status, posted_at, first_seen_at, last_seen_at,
-                    missed_sync_count, possible_duplicate_of, metadata
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), 0, ?, ?::jsonb)
+                    location_text, work_mode, employment_type, description_text,
+                    canonical_apply_url, canonical_identifier, primary_source_id, content_fingerprint,
+                    status, posted_at, first_seen_at, last_seen_at, possible_duplicate_of, metadata
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), ?, ?::jsonb)
                 RETURNING id
                 """, UUID.class,
                 normalized.title(), normalized.companyName(), normalized.normalizedTitle(),
                 normalized.normalizedCompany(), normalized.normalizedLocation(), nullToEmpty(normalized.location()),
-                listing.department(), listing.workplaceType(), listing.employmentType(),
-                listing.salaryMin(), listing.salaryMax(), listing.salaryCurrency(), listing.salaryPeriod(),
-                nullToEmpty(normalized.description()),
+                listing.workplaceType(), listing.employmentType(), nullToEmpty(normalized.description()),
                 normalized.canonicalApplicationUrl(), normalized.canonicalIdentifier(), source.id(),
                 fingerprint(normalized), jobStatus, timestamp(listing.postedAt()), possibleDuplicateId, enrichedMetadata);
 
@@ -187,47 +180,6 @@ public class JobIngestionRepository {
 
     public void markSourceSynced(UUID sourceId) {
         jdbcTemplate.update("UPDATE job_sources SET last_synced_at = NOW() WHERE id = ?", sourceId);
-    }
-
-    public void recordSourceSyncOutcome(
-            UUID sourceId,
-            String status,
-            int importedCount,
-            String errorSummary) {
-        boolean succeeded = "SUCCEEDED".equals(status) || "PARTIAL".equals(status);
-        jdbcTemplate.update("""
-                UPDATE job_sources
-                SET last_synced_at = NOW(),
-                    last_success_at = CASE WHEN ? THEN NOW() ELSE last_success_at END,
-                    last_sync_status = ?,
-                    last_error = ?,
-                    jobs_imported = (
-                        SELECT COUNT(DISTINCT l.job_id)
-                        FROM source_job_links l
-                        WHERE l.job_source_id = ?
-                    )
-                WHERE id = ?
-                """, succeeded, status, errorSummary, sourceId, sourceId);
-    }
-
-    @Transactional
-    public int reconcileMissingJobs(UUID sourceId, Instant syncStartedAt) {
-        Timestamp startedTs = Timestamp.from(syncStartedAt);
-        jdbcTemplate.update("""
-                UPDATE jobs
-                SET missed_sync_count = missed_sync_count + 1
-                WHERE primary_source_id = ?
-                  AND status = 'ACTIVE'
-                  AND last_seen_at < ?
-                """, sourceId, startedTs);
-        return jdbcTemplate.update("""
-                UPDATE jobs
-                SET status = 'EXPIRED',
-                    expires_at = COALESCE(expires_at, NOW())
-                WHERE primary_source_id = ?
-                  AND status = 'ACTIVE'
-                  AND missed_sync_count >= 3
-                """, sourceId);
     }
 
     public ListingStatusUpdate refreshListingStatuses(Duration staleAfter) {
@@ -297,26 +249,18 @@ public class JobIngestionRepository {
                 SET title = ?, company_name = ?, normalized_title = ?, normalized_company_name = ?,
                     normalized_location = ?,
                     location_text = COALESCE(NULLIF(?, ''), location_text),
-                    department = COALESCE(NULLIF(?, ''), department),
                     work_mode = CASE WHEN ? = 'UNKNOWN' THEN work_mode ELSE ? END,
                     employment_type = CASE WHEN ? = 'UNKNOWN' THEN employment_type ELSE ? END,
-                    salary_min = COALESCE(?, salary_min),
-                    salary_max = COALESCE(?, salary_max),
-                    salary_currency = COALESCE(?, salary_currency),
-                    salary_period = COALESCE(?, salary_period),
                     description_text = COALESCE(NULLIF(?, ''), description_text),
                     canonical_apply_url = ?, canonical_identifier = COALESCE(?, canonical_identifier),
                     posted_at = COALESCE(posted_at, ?),
                     status = CASE WHEN status = 'EXPIRED' AND (expires_at IS NULL OR expires_at > NOW())
                                   THEN 'ACTIVE' ELSE status END,
-                    missed_sync_count = 0,
                     last_seen_at = NOW(), metadata = metadata || ?::jsonb
                 WHERE id = ?
                 """, normalized.title(), normalized.companyName(), normalized.normalizedTitle(),
                 normalized.normalizedCompany(), normalized.normalizedLocation(), nullToEmpty(normalized.location()),
-                nullToEmpty(listing.department()),
                 listing.workplaceType(), listing.workplaceType(), listing.employmentType(), listing.employmentType(),
-                listing.salaryMin(), listing.salaryMax(), listing.salaryCurrency(), listing.salaryPeriod(),
                 nullToEmpty(normalized.description()), normalized.canonicalApplicationUrl(),
                 normalized.canonicalIdentifier(), timestamp(listing.postedAt()), metadata, jobId);
     }

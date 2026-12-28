@@ -84,22 +84,3 @@ The backend exposes authenticated endpoints at `POST /api/jobs/{jobId}/skill-gap
 Rule-based checks decide the result for explicit graduation-year, academic-year, degree, duration, availability, experience, location, work-mode, and technical-skill requirements. The default extractor uses deterministic patterns for clear statements in job text. An optional provider can be installed as `app.state.internship_requirement_provider`; its `extract_requirements(description)` method must return `RequirementExtraction` with exact source snippets in its `evidence` map. The service discards extracted values without matching source evidence. The provider may interpret text, but it does not assign eligibility status.
 
 The result includes one reason per evaluated criterion. Missing candidate data produces `NEEDS_VERIFICATION`. A technical skill absent from an incomplete profile also needs confirmation. A mismatch in location or preferred work mode is not treated as disqualification because those profile values may be preferences rather than firm constraints.
-
-## Suspicious job detection
-
-`POST /suspicious-jobs/assess` requires `X-AI-Service-Token`. It accepts a job title, company name, description, application URL, optional company domain and verification state, and an optional count of prior admin-confirmed suspicious listings. The response includes a 0-100 risk score, `LOW`, `MEDIUM`, `HIGH`, or `NEEDS_REVIEW`, rule and AI-assisted signals with supporting evidence, a recommended action, company verification availability, and an assessment timestamp.
-
-Rules check payment and sensitive-information requests, unusually strong hiring or earnings promises, contact email domains, application/company domain mismatches, and repeat listings previously confirmed suspicious by an admin. An absent verification source is reported as `UNAVAILABLE`, not treated as evidence of fraud. A job-level risk assessment does not label a company fraudulent.
-
-Rule points are additive and capped at 100. Scores below 20 are `LOW`, 20-39 are `MEDIUM`, and 40 or higher are `HIGH`. AI-only concerns do not add points and produce `NEEDS_REVIEW` instead.
-
-AI text analysis is disabled by default. To enable it, set `LLM_PROVIDER=openai` or `LLM_PROVIDER=openai-compatible`, `LLM_API_KEY`, and optionally `LLM_API_BASE_URL` and `LLM_MODEL`. The service sends the job description to that provider only when enabled. AI concerns count only when their evidence is an exact quote from the description; AI-only concerns produce `NEEDS_REVIEW` and do not increase the numeric score or produce `HIGH`.
-
-The backend exposes an admin-only workflow:
-
-- `GET /api/admin/job-risk-assessments/unassessed-jobs` lists active jobs awaiting analysis.
-- `POST /api/admin/job-risk-assessments/{jobId}/assess` assesses a job and stores the result.
-- `GET /api/admin/job-risk-assessments?reviewStatus=UNREVIEWED` lists assessments awaiting a human decision.
-- `PATCH /api/admin/job-risk-assessments/{assessmentId}/review` stores `CONFIRMED_SAFE`, `CONFIRMED_SUSPICIOUS`, or `DISMISSED`, with optional notes.
-
-Only confirmed-suspicious admin decisions contribute to the repeat-pattern count for later listings with the same normalized company name. Re-assessing a listing returns it to the unreviewed queue.

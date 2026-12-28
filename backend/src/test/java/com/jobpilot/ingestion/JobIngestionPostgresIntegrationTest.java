@@ -68,7 +68,7 @@ class JobIngestionPostgresIntegrationTest {
         try {
                         assertThat(repository.findEnabledSources())
                                         .extracting(ConfiguredJobSource::id)
-                                        .contains(sourceId, otherSourceId, reviewSourceId);
+                                        .containsExactlyInAnyOrder(sourceId, otherSourceId, reviewSourceId);
             service.ingestSource(source, "MANUAL_ADMIN");
             service.ingestSource(otherSource, "MANUAL_ADMIN");
             service.ingestSource(reviewSource, "MANUAL_ADMIN");

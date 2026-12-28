@@ -1,7 +1,6 @@
 package com.jobpilot.ingestion;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +104,7 @@ public class JobIngestionService {
         }
 
         repository.finishIngestionLog(
-            logId, status, fetched, created, updated, duplicates, reviewRequired, errors, errorSummary);
+                logId, status, fetched, created, updated, duplicates, reviewRequired, errors, errorSummary);
         logger.info("Job ingestion {} for {}: fetched={}, created={}, updated={}, duplicates={}, reviewRequired={}, errors={}",
                 status, source.companyName(), fetched, created, updated, duplicates, reviewRequired, errors);
     }

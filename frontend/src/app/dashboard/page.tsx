@@ -6,19 +6,16 @@ import { AppShell } from "@/components/layout/app-shell";
 import { DiscoveryJobCard } from "@/components/ui/discovery-job-card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { useAuth } from "@/features/auth/auth-context";
-import {
-  getApplicationAnalytics,
-  type ApplicationAnalytics,
-} from "@/features/applications/applications-api";
 import { getRecentJobs, getSavedJobs, setJobSaved } from "@/features/jobs/jobs-api";
+import { useWorkspace } from "@/features/workspace/mock-store";
 import type { JobSummary } from "@/types/jobs";
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { applications, resumes } = useWorkspace();
   const [recentJobs, setRecentJobs] = useState<JobSummary[]>([]);
   const [savedJobs, setSavedJobs] = useState<JobSummary[]>([]);
   const [savedJobCount, setSavedJobCount] = useState(0);
-  const [analytics, setAnalytics] = useState<ApplicationAnalytics | null>(null);
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [jobsError, setJobsError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -27,23 +24,13 @@ export default function DashboardPage() {
     setLoadingJobs(true);
     setJobsError(null);
     try {
-      const [recentResult, savedResult, analyticsResult] = await Promise.allSettled([
+      const [recent, saved] = await Promise.all([
         getRecentJobs(4),
         getSavedJobs(0, 3),
-        getApplicationAnalytics(),
       ]);
-      if (recentResult.status === "rejected") {
-        throw recentResult.reason;
-      }
-      if (savedResult.status === "rejected") {
-        throw savedResult.reason;
-      }
-      setRecentJobs(recentResult.value);
-      setSavedJobs(savedResult.value.content);
-      setSavedJobCount(savedResult.value.totalElements);
-      if (analyticsResult.status === "fulfilled") {
-        setAnalytics(analyticsResult.value);
-      }
+      setRecentJobs(recent);
+      setSavedJobs(saved.content);
+      setSavedJobCount(saved.totalElements);
     } catch (error) {
       setJobsError(error instanceof Error ? error.message : "Could not load live jobs.");
     } finally {
@@ -72,8 +59,8 @@ export default function DashboardPage() {
   const kpis = [
     {
       label: "Tracked applications",
-      value: analytics?.total ?? 0,
-      note: "Live from application tracker",
+      value: applications.length,
+      note: "Application tracker preview",
     },
     {
       label: "Saved jobs",
@@ -86,9 +73,9 @@ export default function DashboardPage() {
       note: "Live from connected sources",
     },
     {
-      label: "Active interviews",
-      value: analytics?.interview ?? 0,
-      note: "Scheduled interview stages",
+      label: "Resumes stored",
+      value: resumes.length,
+      note: "Resume manager preview",
     },
   ];
 
