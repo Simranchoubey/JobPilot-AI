@@ -55,7 +55,11 @@ services:
     environment:
       AI_SERVICE_ENV: prod
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?}
-      AI_DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       RESUME_STORAGE_PATH: /data/private-resume-objects
       MATCH_EMBEDDING_DEVICE: cpu
     volumes:

@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import quote_plus
 
 from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -37,10 +38,22 @@ class Settings(BaseSettings):
         default="",
         validation_alias=AliasChoices("AI_DATABASE_URL", "DB_URL"),
     )
+    postgres_host: str = ""
+    postgres_port: int = Field(default=5432, gt=0, le=65535)
+    postgres_db: str = ""
+    postgres_user: str = ""
+    postgres_password: str = ""
     match_recompute_poll_seconds: float = Field(default=2.0, gt=0.1, le=60.0)
 
     @model_validator(mode="after")
     def validate_match_weights(self) -> "Settings":
+        if not self.ai_database_url and self.postgres_host and self.postgres_db and self.postgres_user and self.postgres_password:
+            user = quote_plus(self.postgres_user)
+            password = quote_plus(self.postgres_password)
+            self.ai_database_url = (
+                f"postgresql://{user}:{password}@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+            )
+
         if self.ai_service_env.lower() in {"prod", "production"}:
             if len(self.ai_service_token) < 32:
                 raise ValueError("AI_SERVICE_TOKEN must contain at least 32 characters in production.")
