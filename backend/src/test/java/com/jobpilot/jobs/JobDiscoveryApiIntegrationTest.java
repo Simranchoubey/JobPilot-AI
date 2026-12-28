@@ -154,6 +154,16 @@ class JobDiscoveryApiIntegrationTest {
     }
 
     @Test
+    void treatsSqlInjectionPayloadAsSearchText() throws Exception {
+        mockMvc.perform(get("/api/jobs")
+                        .param("keyword", "' OR '1'='1' --")
+                        .with(candidate()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @Test
     void savesAndRemovesJobsIdempotentlyAndRequiresAuthentication() throws Exception {
         mockMvc.perform(get("/api/jobs"))
                 .andExpect(status().isUnauthorized());

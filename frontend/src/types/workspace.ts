@@ -6,15 +6,16 @@ export type EligibilityVerdict =
   | "PARTIALLY_ELIGIBLE"
   | "INELIGIBLE"
   | "NEEDS_REVIEW";
-export type RiskLevel = "LOW" | "MEDIUM" | "HIGH";
+export type RiskLevel = "LOW" | "MEDIUM" | "HIGH" | "NEEDS_REVIEW";
 export type ApplicationStatus =
   | "SAVED"
   | "APPLIED"
-  | "SCREENING"
+  | "ASSESSMENT"
   | "INTERVIEW"
   | "OFFER"
   | "REJECTED"
-  | "WITHDRAWN";
+  | "WITHDRAWN"
+  | "EXPIRED";
 
 export interface SourceLink {
   id: string;

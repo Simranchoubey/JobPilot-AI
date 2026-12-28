@@ -54,6 +54,7 @@ public class AshbyJobSourceConnector extends AbstractJobSourceConnector {
                     new String[]{"address", "postalAddress", "addressCountry"});
         }
         String description = firstText(record, "descriptionPlain", "descriptionHtml");
+        String department = firstText(record, "department", "team");
         return new JobListing(
                 externalId,
                 required(text(record, "title"), "title"),
@@ -65,7 +66,12 @@ public class AshbyJobSourceConnector extends AbstractJobSourceConnector {
                 postingUrl,
                 firstText(record, "applyUrl") == null ? postingUrl : text(record, "applyUrl"),
                 parseInstant(text(record, "publishedAt")),
-                rawRecord(record));
+                rawRecord(record),
+                department,
+                null,
+                null,
+                null,
+                null);
     }
 
     @Override

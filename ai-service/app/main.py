@@ -8,10 +8,12 @@ from pydantic import BaseModel
 
 from app.core.config import get_settings
 from app.modules.resume_parsing.api import router as resume_router
+from app.modules.resume_improvement.api import router as resume_improvement_router
 from app.modules.resume_matching.api import router as matching_router
 from app.modules.resume_matching.worker import run_recompute_worker
 from app.modules.skill_gap_analysis.api import router as skill_gap_router
 from app.modules.internship_eligibility.api import router as internship_eligibility_router
+from app.modules.suspicious_job_detection.api import router as suspicious_job_router
 
 logger = logging.getLogger(__name__)
 
@@ -55,9 +57,11 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     app.include_router(resume_router)
+    app.include_router(resume_improvement_router)
     app.include_router(matching_router)
     app.include_router(skill_gap_router)
     app.include_router(internship_eligibility_router)
+    app.include_router(suspicious_job_router)
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:

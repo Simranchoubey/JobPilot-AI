@@ -117,9 +117,9 @@ export default function LandingPage() {
               </Link>
             </div>
             <p className="mt-4 text-xs text-slate-400">
-              Job listings and analytics inside the UI currently use clearly
-              labelled sample data while backend ingestion and AI services are
-              wired up.
+              Job search, application tracking, and admin operations use the
+              backend. The resume manager and some workspace previews still use
+              sample data.
             </p>
           </div>
 

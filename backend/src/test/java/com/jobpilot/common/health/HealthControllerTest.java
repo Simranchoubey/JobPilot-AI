@@ -7,10 +7,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jobpilot.auth.security.AuthCookieService;
 import com.jobpilot.auth.security.JsonSecurityErrorHandler;
 import com.jobpilot.auth.security.JwtTokenService;
+import com.jobpilot.admin.service.ApiErrorLogService;
 import com.jobpilot.common.config.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,6 +26,9 @@ class HealthControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockBean
+    private ApiErrorLogService apiErrorLogService;
 
     @Test
     void healthEndpointIsPublicAndReturnsOk() throws Exception {

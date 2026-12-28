@@ -1,5 +1,6 @@
 package com.jobpilot.ingestion;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -7,10 +8,16 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
@@ -44,10 +51,33 @@ public abstract class AbstractJobSourceConnector implements JobSourceConnector {
     }
 
     protected JsonNode getJson(String url) {
+        return executeWithRetry(() -> restTemplate.getForObject(url, JsonNode.class));
+    }
+
+    protected JsonNode getJson(String url, HttpHeaders headers) {
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+        return executeWithRetry(() -> {
+            ResponseEntity<JsonNode> response = restTemplate.exchange(url, HttpMethod.GET, entity, JsonNode.class);
+            return response.getBody();
+        });
+    }
+
+    protected String getText(String url) {
+        return executeWithRetry(() -> restTemplate.getForObject(url, String.class));
+    }
+
+    protected JsonNode postJson(String url, Object body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<Object> entity = new HttpEntity<>(body, headers);
+        return executeWithRetry(() -> restTemplate.postForObject(url, entity, JsonNode.class));
+    }
+
+    private <T> T executeWithRetry(Supplier<T> request) {
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             waitForRateLimit();
             try {
-                JsonNode response = restTemplate.getForObject(url, JsonNode.class);
+                T response = request.get();
                 if (response == null) {
                     throw new SourceApiException("Job source returned an empty response");
                 }
@@ -65,7 +95,7 @@ public abstract class AbstractJobSourceConnector implements JobSourceConnector {
                 if (attempt == MAX_ATTEMPTS) {
                     throw new SourceApiException("Job source request failed after retries", exception);
                 }
-                waitBeforeRetry(Duration.ofMillis(200L * attempt));
+                waitBeforeRetry(Duration.ofMillis(200L * (1L << (attempt - 1))));
             }
         }
         throw new SourceApiException("Job source request failed");
@@ -145,6 +175,64 @@ public abstract class AbstractJobSourceConnector implements JobSourceConnector {
         Map<String, Object> result = new LinkedHashMap<>();
         record.properties().forEach(entry -> result.put(entry.getKey(), entry.getValue()));
         return result;
+    }
+
+    protected static Instant parseEpochMillis(JsonNode node, String field) {
+        JsonNode value = node == null ? null : node.get(field);
+        if (value == null || value.isNull() || !value.canConvertToLong()) {
+            return null;
+        }
+        long millis = value.asLong();
+        return millis > 0 ? Instant.ofEpochMilli(millis) : null;
+    }
+
+    protected static BigDecimal decimal(JsonNode node, String... path) {
+        JsonNode current = node;
+        for (String segment : path) {
+            current = current == null ? null : current.get(segment);
+        }
+        if (current == null || current.isNull()) {
+            return null;
+        }
+        if (current.isNumber()) {
+            return current.decimalValue();
+        }
+        if (current.isTextual()) {
+            try {
+                return new BigDecimal(current.asText().trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    protected static String normalizeCurrency(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String cleaned = value.trim().toUpperCase(Locale.ROOT);
+        return cleaned.length() == 3 ? cleaned : null;
+    }
+
+    protected static String normalizeSalaryPeriod(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return switch (value.replaceAll("[\\s_-]", "").toLowerCase(Locale.ROOT)) {
+            case "hour", "hourly", "perhour" -> "HOURLY";
+            case "month", "monthly", "permonth" -> "MONTHLY";
+            case "year", "yearly", "annual", "annually", "peryear", "perannum" -> "YEARLY";
+            default -> null;
+        };
+    }
+
+    protected static String firstArrayElementText(JsonNode node, String arrayField, String elementField) {
+        JsonNode array = node == null ? null : node.get(arrayField);
+        if (array != null && array.isArray() && !array.isEmpty()) {
+            return text(array.get(0), elementField);
+        }
+        return null;
     }
 
     protected static String required(String value, String field) {

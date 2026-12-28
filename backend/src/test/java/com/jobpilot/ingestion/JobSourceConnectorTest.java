@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -102,6 +103,46 @@ class JobSourceConnectorTest {
         assertThat(listing.applicationUrl()).isEqualTo("https://jobs.ashbyhq.com/acme/design/apply");
         assertThat(listing.postedAt()).hasToString("2026-11-02T08:30:00Z");
         server.verify();
+    }
+
+    @Test
+    void workdayFetchesPaginatedCxsPostingsAndMapsJobs() {
+        RestTemplate restTemplate = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
+        String cxsUrl = "https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/External/jobs";
+        server.expect(requestTo(cxsUrl))
+                .andRespond(withSuccess("""
+                        {"total":2,"jobPostings":[{"title":"Cloud Engineer","externalPath":"/job/Cloud-Engineer_R1",
+                          "locationsText":"Bengaluru, India","bulletFields":["R1"],"postedOn":"Posted Today"}]}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(cxsUrl))
+                .andRespond(withSuccess("""
+                        {"total":2,"jobPostings":[{"title":"Site Reliability Engineer","externalPath":"/job/SRE_R2",
+                          "locationsText":"Remote","bulletFields":["R2"],"remoteType":"Remote"}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        WorkdayJobSourceConnector connector = new WorkdayJobSourceConnector(restTemplate, Duration.ZERO);
+        ConfiguredJobSource workdaySource = new ConfiguredJobSource(
+                UUID.randomUUID(), "WORKDAY", "Acme", "acme/External",
+                "https://acme.wd5.myworkdayjobs.com/External", "{}");
+        var listings = connector.fetchListings(workdaySource);
+
+        assertThat(listings).hasSize(2);
+        assertThat(listings.get(0).externalId()).isEqualTo("R1");
+        assertThat(listings.get(0).applicationUrl())
+                .isEqualTo("https://acme.wd5.myworkdayjobs.com/External/job/Cloud-Engineer_R1");
+        assertThat(listings.get(1).workplaceType()).isEqualTo("REMOTE");
+        server.verify();
+    }
+
+    @Test
+    void linkedinConnectorRefusesUnauthenticatedScraping() {
+        LinkedInJobSourceConnector connector = new LinkedInJobSourceConnector(Duration.ZERO);
+        ConfiguredJobSource linkedinSource = new ConfiguredJobSource(
+                UUID.randomUUID(), "LINKEDIN", "LinkedIn", "linkedin", "{}");
+        assertThatThrownBy(() -> connector.fetchListings(linkedinSource))
+                .isInstanceOf(SourceApiException.class)
+                .hasMessageContaining("official LinkedIn Partner API credentials");
     }
 
     private com.fasterxml.jackson.databind.node.ObjectNode leverRecord(String id, String title, String commitment) {

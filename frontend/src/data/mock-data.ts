@@ -396,7 +396,7 @@ export const MOCK_APPLICATIONS: MockApplication[] = [
     jobTitle: "Full-Stack Engineer (Next.js + Java)",
     company: "MetricGrid Labs (Sample)",
     source: "Lever",
-    status: "SCREENING",
+    status: "ASSESSMENT",
     matchScore: 84,
     appliedAt: "Dec 14, 2026",
     followUpAt: "Dec 22, 2026",
