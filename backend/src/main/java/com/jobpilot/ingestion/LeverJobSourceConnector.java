@@ -54,6 +54,8 @@ public class LeverJobSourceConnector extends AbstractJobSourceConnector {
         String hostedUrl = firstText(record, "hostedUrl", "applyUrl");
         String applyUrl = firstText(record, "applyUrl", "hostedUrl");
         String description = firstText(record, "descriptionPlain", "description", "openingPlain", "opening");
+        String department = firstNestedText(
+                record, new String[]{"categories", "department"}, new String[]{"categories", "team"});
         return new JobListing(
                 id,
                 required(text(record, "text"), "text"),
@@ -65,8 +67,13 @@ public class LeverJobSourceConnector extends AbstractJobSourceConnector {
                         record, new String[]{"categories", "commitment"}, new String[]{"commitment"})),
                 required(hostedUrl, "hostedUrl"),
                 required(applyUrl, "applyUrl"),
-                null,
-                rawRecord(record));
+                parseEpochMillis(record, "createdAt"),
+                rawRecord(record),
+                department,
+                decimal(record, "salaryRange", "min"),
+                decimal(record, "salaryRange", "max"),
+                normalizeCurrency(nestedText(record, "salaryRange", "currency")),
+                normalizeSalaryPeriod(nestedText(record, "salaryRange", "interval")));
     }
 
     @Override

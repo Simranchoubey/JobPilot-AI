@@ -57,7 +57,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addApplicationFromJob = useCallback(
-    (job: MockJob, status: ApplicationStatus = "APPLIED") => {
+    (job: MockJob, status: ApplicationStatus = "SAVED") => {
       setApplications((prev) => {
         if (prev.some((app) => app.jobId === job.id)) {
           return prev;
@@ -70,8 +70,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           source: job.primarySource,
           status,
           matchScore: job.matchScore,
-          appliedAt: "Today (sample)",
-          followUpAt: "In 7 days",
+          appliedAt: "",
+          followUpAt: "",
           notes: "Added locally from sample UI data.",
           applyUrl: job.applyUrl,
         };

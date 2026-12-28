@@ -51,7 +51,9 @@ class DatabaseMigrationTest {
             "match_recompute_queue",
             "recommendation_catalog_revision",
             "recommendation_cache_state",
-            "job_recommendation_cache_entries"
+            "job_recommendation_cache_entries",
+            "admin_audit_logs",
+            "api_error_logs"
     );
 
     private static String dbUrl;
@@ -100,7 +102,7 @@ class DatabaseMigrationTest {
             }
         }
         assertThat(foundTables).containsAll(REQUIRED_TABLES);
-        assertThat(foundTables).hasSize(27);
+        assertThat(foundTables).hasSize(29);
     }
 
     @Test
@@ -115,7 +117,7 @@ class DatabaseMigrationTest {
                 versions.add(rs.getString("version"));
             }
             assertThat(versions).containsExactlyInAnyOrder(
-                    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+                    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
         }
     }
 

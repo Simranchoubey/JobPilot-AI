@@ -1,7 +1,9 @@
 package com.jobpilot.common.config;
 
+import com.jobpilot.admin.service.ApiErrorLogService;
 import com.jobpilot.auth.config.AuthProperties;
 import com.jobpilot.auth.security.AuthCookieService;
+import com.jobpilot.auth.security.ApiErrorLoggingFilter;
 import com.jobpilot.auth.security.CsrfCookieFilter;
 import com.jobpilot.auth.security.JsonSecurityErrorHandler;
 import com.jobpilot.auth.security.JwtCookieAuthenticationFilter;
@@ -46,6 +48,7 @@ public class SecurityConfig {
             AuthCookieService cookieService,
             JwtTokenService jwtTokenService,
             JsonSecurityErrorHandler errorHandler,
+            ApiErrorLogService apiErrorLogService,
             CorsConfigurationSource corsConfigurationSource) throws Exception {
 
         CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
@@ -74,6 +77,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
@@ -84,6 +88,8 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
+                .addFilterAfter(
+                        new ApiErrorLoggingFilter(apiErrorLogService), JwtCookieAuthenticationFilter.class)
                 .build();
     }
 

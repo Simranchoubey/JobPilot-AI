@@ -12,8 +12,8 @@ const STATUS_STYLES: Record<
     label: "Applied",
     classes: "border-blue-500/30 bg-blue-500/15 text-blue-300",
   },
-  SCREENING: {
-    label: "Screening",
+  ASSESSMENT: {
+    label: "Assessment",
     classes: "border-cyan-500/30 bg-cyan-500/15 text-cyan-300",
   },
   INTERVIEW: {
@@ -30,6 +30,10 @@ const STATUS_STYLES: Record<
   },
   WITHDRAWN: {
     label: "Withdrawn",
+    classes: "border-slate-700 bg-slate-900 text-slate-400",
+  },
+  EXPIRED: {
+    label: "Expired",
     classes: "border-slate-700 bg-slate-900 text-slate-400",
   },
 };

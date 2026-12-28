@@ -47,6 +47,7 @@ public class GreenhouseJobSourceConnector extends AbstractJobSourceConnector {
         String id = required(text(record, "id"), "id");
         String postingUrl = required(text(record, "absolute_url"), "absolute_url");
         String description = firstText(record, "content", "description");
+        String department = firstArrayElementText(record, "departments", "name");
         return new JobListing(
                 id,
                 required(text(record, "title"), "title"),
@@ -57,8 +58,13 @@ public class GreenhouseJobSourceConnector extends AbstractJobSourceConnector {
                 normalizeEmployment(firstText(record, "employment_type", "employmentType")),
                 postingUrl,
                 postingUrl,
+                parseInstant(firstText(record, "first_published", "updated_at")),
+                rawRecord(record),
+                department,
                 null,
-                rawRecord(record));
+                null,
+                null,
+                null);
     }
 
     @Override
